@@ -1,0 +1,73 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id                    String   @id @default(cuid())
+  email                 String   @unique
+  name                  String?
+  passkeyCredentialId   String?  @unique
+  passkeyPublicKey      String?  // Base64 encoded public key
+  passkeyCounter        BigInt?  // Counter to prevent replay attacks
+  e2ePublicKey          String?  // Base64 encoded E2E public key for DH exchange
+  e2ePrivateKey         String?  // Encrypted E2E private key storage
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+  
+  // Relationships
+  sentMessages          Message[] @relation("SentMessages")
+  receivedMessages      Message[] @relation("ReceivedMessages")
+  chatSessionsAsP1      ChatSession[] @relation("Participant1Sessions")
+  chatSessionsAsP2      ChatSession[] @relation("Participant2Sessions")
+}
+
+model ChatSession {
+  id                    String   @id @default(cuid())
+  participant1Id        String
+  participant2Id        String
+  rootKey               String?  // Base64 encoded initial DH shared secret
+  senderChainKey        String?  // Current sender chain key
+  receiverChainKey      String?  // Current receiver chain key
+  senderRatchetKey      String?  // Current sender ratchet key
+  receiverRatchetKey    String?  // Current receiver ratchet key
+  messageCounter        BigInt   @default(0)
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+  
+  // Relationships
+  participant1          User     @relation("Participant1Sessions", fields: [participant1Id], references: [id])
+  participant2          User     @relation("Participant2Sessions", fields: [participant2Id], references: [id])
+  messages              Message[]
+  
+  @@unique([participant1Id, participant2Id])
+}
+
+model Message {
+  id                    String   @id @default(cuid())
+  chatSessionId         String
+  senderId              String
+  receiverId            String
+  encryptedContent      String   // Base64 encrypted message content
+  messageKey            String?  // Base64 encoded message key
+  previousChainKey      String?  // Base64 encoded previous chain key for ratchet
+  messageNumber         BigInt
+  timestamp             DateTime @default(now())
+  delivered             Boolean  @default(false)
+  read                  Boolean  @default(false)
+  
+  // Relationships
+  chatSession           ChatSession @relation(fields: [chatSessionId], references: [id])
+  sender                User        @relation("SentMessages", fields: [senderId], references: [id])
+  receiver              User        @relation("ReceivedMessages", fields: [receiverId], references: [id])
+}
